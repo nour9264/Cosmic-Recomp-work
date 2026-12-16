@@ -41,7 +41,7 @@ inline void Grant(uint32_t controller, uint8_t* base) {
     if (!Valid(character)) return;
     const uint32_t person = Load(base, character + 24);
     if (!Valid(person) || LoadFloat(base, person + 68) < 5.7f) return;
-    const uint32_t wanted = kDoubleJump | (LoadFloat(base, person + 0x10c) == 2.0f ? kGlide : 0);
+    const uint32_t wanted = kDoubleJump | ((LoadFloat(base, person + 0x10c) == 2.0f || LoadFloat(base, person + 0x7c) == 7.0f) ? kGlide : 0);
     if ((mask & wanted) == wanted) return;
     const uint32_t granted = _byteswap_ulong(mask | wanted);
     std::memcpy(base + profile + 448, &granted, 4);

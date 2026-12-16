@@ -14,7 +14,7 @@
 #include <intrin.h>
 
 namespace ben10::orb_hands {
-constexpr uint32_t kSpecials = 0x36212CE1, kOrb[2] = {0x109C9B71, 0x679BABE7};
+constexpr uint32_t kSpecials = 0x36212CE1, kOrb[2] = {0x109C9B71, 0x679BABE7}, kLaser = 0x8D7D2524;
 
 inline bool Ok(uint32_t g) { return g >= 0x10000 && g < 0xe0000000u && !(g & 3); }
 inline uint32_t Load(const uint8_t* base, uint32_t g) {
@@ -116,8 +116,39 @@ inline bool Sane(const float (&m)[16]) {
     return m[12] < 50.0f && m[12] > -50.0f && m[13] < 50.0f && m[13] > -50.0f && m[14] < 50.0f && m[14] > -50.0f;
 }
 
+inline uint32_t FindNode(const uint8_t* base, uint32_t node, uint32_t target, int depth, int& budget) {
+    if (!Ok(node) || depth > 8 || --budget < 0) return 0;
+    if (Load(base, node + 8) == target) return node;
+    if (uint32_t hit = FindNode(base, Load(base, node + 176), target, depth + 1, budget)) return hit;
+    return FindNode(base, Load(base, node + 172), target, depth + 1, budget);
+}
+
 inline std::atomic<int> lines{0};
-inline void Log(uint32_t slot, const float (&m)[16], const uint8_t* base, uint32_t person) {
+inline void Log(uint32_t slot, const float (&m)[16], uint8_t* base, uint32_t person) {
+    static thread_local float h0[3] = {0.f, 0.f, 0.f};
+    if (slot == 0) {
+        h0[0] = m[12]; h0[1] = m[13]; h0[2] = m[14];
+    } else if (slot == 1 && Ok(person) && person >= 144) {
+        const uint32_t character = person - 144;
+        const uint32_t weapon = Load(base, character + 776 + 16);
+        if (Ok(weapon) && Load(base, weapon + 8) == kSpecials) {
+            int budget = 200;
+            if (const uint32_t laser = FindNode(base, weapon, kLaser, 0, budget)) {
+                const float mx = 0.5f * (h0[0] + m[12]);
+                const float my = 0.5f * (h0[1] + m[13]);
+                const float mz = 0.5f * (h0[2] + m[14]);
+                const float clamped_z = mz < 0.80f ? 0.80f : mz;
+                if (mx > -5.f && mx < 5.f && my > 0.1f && my < 5.f && clamped_z < 5.f) {
+                    StoreF(base, laser + 16 + 48, mx);
+                    StoreF(base, laser + 16 + 52, my);
+                    StoreF(base, laser + 16 + 56, clamped_z);
+                    const uint32_t fl = Load(base, laser + 160);
+                    uint32_t v = _byteswap_ulong(fl | 256u);
+                    std::memcpy(base + laser + 160, &v, 4);
+                }
+            }
+        }
+    }
     if (lines.fetch_add(1) < 40)
         REXLOG_INFO("Orb hands: bone {} relative pos ({:.2f} {:.2f} {:.2f}) person pos ({:.2f} {:.2f} {:.2f})", slot, m[12],
                     m[13], m[14], LoadF(base, person + 48), LoadF(base, person + 52), LoadF(base, person + 56));

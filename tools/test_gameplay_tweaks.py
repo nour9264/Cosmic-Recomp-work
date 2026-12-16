@@ -16,12 +16,19 @@ assert 'BadObject' in guard and '0xE0000000u' in guard
 tool = read('tools/apply_vm_guard.py')
 assert 'sub_82239928' in tool and 'vm_guard::BadObject' in tool and 'ctx.r3.u64 = 0' in tool
 assert 'add_vm_guard(args.generated)' in read('tools/apply_game_integration.py')
+assert 'apply_form_effects.py' in read('tools/apply_game_integration.py')
+assert 'MissingMemberPage' in guard and 'BadObject(base,' in tool
 
 # Effect guard: a null effect instance (double jump of Ultimate Swampfire) skips its set-up instead of ending the game.
 effect_guard = read('native-rex/src/effect_guard.h')
 effect_tool = read('tools/apply_effect_guard.py')
 assert 'Skipped' in effect_guard and 'sub_821EA860' in effect_tool and 'ctx.r3.u32 != 0' in effect_tool
 assert 'add_effect_guard(args.generated)' in read('tools/apply_game_integration.py')
+
+# Null model lookups follow the same absent-entry path already used by the game.
+model_guard = read('tools/apply_model_lookup_guard.py')
+assert 'sub_821DF390' in model_guard and 'ctx.r3.u32 == 0' in model_guard and 'loc_821DF81C' in model_guard
+assert 'add_model_lookup_guard(args.generated)' in read('tools/apply_game_integration.py')
 
 # Launcher: status file written through one atomic helper by both bridges; no private-install hashes added.
 installed = read('launcher/InstalledGame.cs')

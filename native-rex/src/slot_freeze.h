@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <cstring>
 #include <intrin.h>
+#include "circle_heading.h"
+#include <cstdlib>
 
 namespace ben10::slot_freeze {
 constexpr uint32_t kSpecials = 0x36212CE1, kHeadStart = 0x1000, kGatlingStart = 0x9AFEED8F;
@@ -29,6 +31,23 @@ inline uint32_t Load(const uint8_t* base, uint32_t g) {
 }
 inline bool Ok(uint32_t g) { return g >= 0x10000 && g < 0xe0000000u; }
 
+inline bool FollowEnabled() {
+    static const bool enabled = [] { const char* s = std::getenv("COSMIC_CIRCLE_FACING"); return s && std::strcmp(s,"1")==0; }();
+    return enabled;
+}
+inline bool BodyHeading(uint32_t node, uint32_t actor, const uint8_t* base) {
+    if (!FollowEnabled() || !Ok(node) || !Ok(actor)) return false;
+    const auto root = Load(base,node+8);
+    if (root!=kSpecials && root!=0x392E72BDu) return false;
+    const auto state = Load(base,actor+1972);
+    if (!Ok(state)) return false;
+    const auto record = Load(base,state+20);
+    if (!Ok(record) || !circle_heading::follows(root,Load(base,record+120))) return false;
+    static std::atomic<unsigned> seen{0};
+    const unsigned flag = root==kSpecials ? 1u : 2u;
+    if (!(seen.fetch_or(flag,std::memory_order_relaxed)&flag)) REXLOG_INFO("Circle facing: body matrix root={:08X}",root);
+    return true;
+}
 // sub_82148DF0: the head slot's (4) turn to get an attack's start or stop event.
 inline bool Event(uint32_t character, uint32_t slot_address, uint32_t mask, bool start, const uint8_t* base) {
     if (!Ok(character) || !Ok(slot_address) || (slot_address - character - 776) / 4 != 4) return false;
@@ -49,8 +68,8 @@ inline bool Event(uint32_t character, uint32_t slot_address, uint32_t mask, bool
     if (!Ok(record)) return false;
     const bool gatling = Load(base, record + 120) == kGatlingStart;
     frozen.store(false, std::memory_order_relaxed);
-    delay.store(gatling ? kFreezeAfterFrames : 0, std::memory_order_relaxed);
-    return gatling;  // The caller clears the previous volley's crystals first.
+    delay.store(0, std::memory_order_relaxed);
+    return false;  // Native projectile entities (arch 0xA80963DC) fly independently of slot 4.
 }
 
 // sub_8213A9A0: true when the matrix copy for this slot-4 node must be skipped.
