@@ -12,8 +12,9 @@ from generated_functions import locate_functions
 HEADER = '#include "../../src/vm_guard.h"\n'
 NAME = 'sub_82239928'
 OLD = 'ctx.lr = 0x8223A320;\n\tsub_82239138(ctx, base);'
-NEW = ('ctx.lr = 0x8223A320;\n\tif (ben10::vm_guard::BadObject(ctx.r3.u32, ctx.r4.u32, ctx.r31.u32)) { ctx.r3.u64 = 0; } '
+LEGACY = ('ctx.lr = 0x8223A320;\n\tif (ben10::vm_guard::BadObject(ctx.r3.u32, ctx.r4.u32, ctx.r31.u32)) { ctx.r3.u64 = 0; } '
        'else { sub_82239138(ctx, base); }')
+NEW = LEGACY.replace('BadObject(', 'BadObject(base, ')
 
 
 def apply(generated):
@@ -25,9 +26,9 @@ def apply(generated):
     body = text[start:end]
     changed = 0
     if NEW not in body:
-        if body.count(OLD) != 1:
+        if body.count(OLD) + body.count(LEGACY) != 1:
             raise RuntimeError(f'Unexpected generated body for {NAME}')
-        text = text[:start] + body.replace(OLD, NEW) + text[end:]
+        text = text[:start] + body.replace(OLD, NEW).replace(LEGACY, NEW) + text[end:]
         changed = 1
     if HEADER not in text:
         text = HEADER + text

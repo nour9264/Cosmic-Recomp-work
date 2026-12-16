@@ -42,5 +42,4 @@ variable before it starts the game, so the file is the way to switch it on).
 
 - Approved by the owner in the local test build; not played from an installer build.
 - The character may still be moved by the game (about 0.33 units forward and back) around the animation; this was not changed.
-- A crash when transforming into Ultimate Humungousaur in one Rome level (null model lookup `F6E0FED2` in sub_821DF390, the model is
-  not resident) was seen once, with the same signature as the earlier R3 swap crashes. It was not shown to come from these clips.
+- Two attempts to transform into Ultimate Humungousaur in Rome crashed with guest read `0x8`; the runtime logs show `r3=0`, `r4=F6E0FED2`, and caller return `0x821DF6A0`. Local codegen traces the nullable result from `sub_821C8178` through `sub_821DC890` to `sub_82242CB8`, whose `lwz r3,8(r3)` dereferences null. The native integration now routes a null lookup result to the existing absent-entry path. Release build and local regression tests pass; why the lookup misses and an in-game retest remain unresolved. This was not shown to come from these clips.
