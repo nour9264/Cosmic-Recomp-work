@@ -39,7 +39,8 @@ for source in sorted((ROOT/'originals').glob('*/a_*_s.xbx')):
     proof.append(report)
 (out/'proof.json').write_text(json.dumps(proof,indent=2))
 fixture=out/'install/game';fixture.mkdir(parents=True)
-for source in [*paths,*sorted((ROOT/'originals').glob('l_*/g_*.xbx')),*sorted((ROOT/'originals').glob('*/a_*_s.xbx'))]:
+# Ensure() also reads the common player transition archive, not just the form banks.
+for source in [*paths,ROOT/'originals/global/a_plyr.xbx',*sorted((ROOT/'originals').glob('l_*/g_*.xbx')),*sorted((ROOT/'originals').glob('*/a_*_s.xbx'))]:
     target=fixture/source.relative_to(ROOT/'originals');target.parent.mkdir(parents=True,exist_ok=True)
     os.link(source,target)
 for source in sorted((ROOT/'originals').glob('*/a_*_s.xbx')):
@@ -64,7 +65,7 @@ for source in (ROOT/'originals').glob('*/a_*_s.xbx'):
 # A new converter version must not turn migration support into acceptance of
 # arbitrary modified banks. Mutate only the private fixture's replaced file.
 modified=next(fixture.glob('*/a_*_s.xbx'));blob=bytearray(modified.read_bytes());blob[-1]^=1;modified.write_bytes(blob)
-rejected=subprocess.run([str(exe),'--ensure',str(fixture)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+rejected=subprocess.run([str(exe),'--ensure',str(fixture)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace')
 assert rejected.returncode!=0 and 'Another patch modified' in rejected.stdout
 (out/'unknown-edit-rejection.txt').write_text(rejected.stdout)
 print('Eight native animation banks: C#/Python parity, old records and native hash lookups passed.',out)

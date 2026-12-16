@@ -1104,6 +1104,37 @@ namespace CosmicRecompi {
 #if COSMIC_PRELOAD_ALIENS
                     if(r.Id==0xaac6a726){r.Code=Relocate(r.Code,new Dictionary<int,Injection>{{87,Hook("CosmicAlienLoad")}});patched++;}
 #endif
+                    if(r.Id==0xf904f249U) {
+                        // DrawX (HUD combo hit counter): stock gate checks gCurrentCharacter <= 11 || == Ben(17).
+                        // OR in Four Arms (19) and every normal imported wheel alien (20..23).
+                        int drawGate=-1;
+                        foreach(int token in Tokens(r.Code)) {
+                            if((token+6)*4>r.Code.Length || Read(r.Code,token*4)!=0x00010017 ||
+                               Read(r.Code,(token+1)*4)!=0x39a39c8c || Read(r.Code,(token+4)*4)!=0x02010813 ||
+                               Read(r.Code,(token+5)*4)!=0x0003020f)continue;
+                            drawGate=token+6;
+                        }
+                        if(drawGate<0)throw new InvalidDataException("Unexpected DrawX normal-alien gate.");
+                        var drawOr=new Injection();
+                        drawOr.Add(0x00000103,0x41980000,0x02010810,0x03020315);
+                        foreach(var form in wheelImports)drawOr.Add(0x00000103,FloatWord(form.Id),0x02010810,0x03020315);
+                        r.Code=Relocate(r.Code,new Dictionary<int,Injection>{{drawGate,drawOr}});
+                    }
+                    if(r.Id==0x1d205945U) {
+                        // OnPlayerHit (combo XP bar extension, combo XP & callouts): same <= 11 gate at two sites.
+                        var hitGates=new Dictionary<int,Injection>();
+                        foreach(int token in Tokens(r.Code)) {
+                            if((token+6)*4>r.Code.Length || Read(r.Code,token*4)!=0x00060517 ||
+                               Read(r.Code,(token+1)*4)!=0x39a39c8c || Read(r.Code,(token+4)*4)!=0x07060e13 ||
+                               Read(r.Code,(token+5)*4)!=0x0008070f)continue;
+                            var hitOr=new Injection();
+                            hitOr.Add(0x00000603,0x41980000,0x07060e10,0x08070815);
+                            foreach(var form in wheelImports)hitOr.Add(0x00000603,FloatWord(form.Id),0x07060e10,0x08070815);
+                            hitGates[token+6]=hitOr;
+                        }
+                        if(hitGates.Count!=2)throw new InvalidDataException("Unexpected OnPlayerHit normal-alien gates.");
+                        r.Code=Relocate(r.Code,hitGates);
+                    }
                 }
                 using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("CosmicAllAliens.bin")) {
                     if(stream==null)throw new IOException("The launcher is missing its All Aliens program.");
@@ -1410,6 +1441,7 @@ namespace CosmicRecompi {
 #if COSMIC_HERO_TIME
                     && !(names[i]=="globals.ds" && EarlierHeroTime(current,updated))
 #endif
+                    && !(names[i]=="globals.ds" && Hash(current)=="b53910abdbba794b17b3b626ceb1c196d6825831beae05b4f2c1975f0f1bd9fa")
                 )throw new IOException("Another version modified "+names[i]+". Import into a fresh folder.");
                 replacements[path]=updated;originals[path]=original;
             }
