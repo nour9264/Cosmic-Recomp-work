@@ -4,6 +4,8 @@ Contains patch locations and authored changes, never original function bodies.
 Run after rexglue codegen and before compiling the consumer.
 """
 import argparse
+import subprocess
+import sys
 import re
 from pathlib import Path
 from generated_functions import locate_functions
@@ -54,12 +56,14 @@ from apply_photo_mode import apply as add_photo_mode
 from apply_ben_upgrade_arc import apply as add_ben_upgrade_arc
 from apply_vm_guard import apply as add_vm_guard
 from apply_effect_guard import apply as add_effect_guard
+from apply_model_lookup_guard import apply as add_model_lookup_guard
 changes+=expand_callbacks(args.generated)
 changes+=add_diagnostics(args.generated)
 changes+=add_photo_mode(args.generated)
 changes+=add_ben_upgrade_arc(args.generated)
 changes+=add_vm_guard(args.generated)
 changes+=add_effect_guard(args.generated)
+changes+=add_model_lookup_guard(args.generated)
 p=locate_functions(args.generated,['sub_824868B8'])['sub_824868B8'];text=p.read_text()
 start=text.index('DEFINE_REX_FUNC(sub_824868B8) {')
 end=text.find('\nDEFINE_REX_FUNC(',start+1)
@@ -743,4 +747,6 @@ if hooked not in body:
     p.write_text((header if header not in text else '') + text[:start] + body + text[end:])
     changes += 1
 
+subprocess.run([sys.executable, '-B', str(Path(__file__).with_name('apply_form_effects.py')),
+                '--generated', str(args.generated.resolve())], check=True)
 print('PC integration applied to',changes,'locally generated functions.')

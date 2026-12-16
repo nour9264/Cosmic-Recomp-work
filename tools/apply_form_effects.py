@@ -129,6 +129,12 @@ if 'ben10::slot_freeze::Skip' not in text:
     text = add_include(text[:start] + body + text[end:], 'slot_freeze.h')
     path.write_text(text)
 
+# The alternate matrix is built from aim, not necessarily the rendered facing.
+if 'ben10::slot_freeze::BodyHeading(' not in text:
+    anchor = '\tben10::slot_freeze::Probe(ctx.r30.u32, ctx.r31.u32, base);'
+    text = replace_once(text, anchor, anchor + '\n\tif (ctx.r4.u32 != ctx.r31.u32 + 144 && ben10::slot_freeze::BodyHeading(ctx.r30.u32, ctx.r31.u32, base)) ctx.r4.u64 = ctx.r31.u32 + 144;', 'circle facing')
+    path.write_text(text)
+
 # sub_82148DF0: attack start/stop events for the character's weapon slots.
 path, marker = unit('sub_82148DF0')
 text = path.read_text()
@@ -147,6 +153,12 @@ if 'CosmicOrbHands' not in text:
     text = text[:start] + STATICS + body + text[end:]
     text = add_include(add_include(text, 'slot_freeze.h'), 'orb_hands.h')
     path.write_text(text)
+from finish_drive import inject as inject_finish_drive
+path, marker = unit('sub_82149268')
+text = path.read_text()
+updated = inject_finish_drive(text)
+if updated != text:
+    path.write_text(updated)
 print('Form effect hooks applied.')
 
 # Ultimate Cannonbolt side intake uses the live ball bone pose, not the
@@ -161,3 +173,30 @@ if 'ben10::ucb_suction::Refresh' not in text:
     body = replace_once(body, 'loc_8213ADEC:\n',
                         'loc_8213ADEC:\n\tben10::ucb_suction::Refresh(ctx, base, ctx.r31.u32, ctx.r26.u32);\n', 'UCB live ball attachment')
     path.write_text(add_include(text[:start] + body + text[end:], 'ucb_suction.h'))
+
+# Patch 03: normal form only. Separate native impact cue uses the second
+# actor-owned sound slot only if unused; both are released by sub_8214A300.
+cue = '''\tif (cb_drive::landing(base, ctx.r31.u32)) {
+\t    PPCContext sound = ctx;
+\t    sound.r1.u64 = ctx.r1.u32 - 192;
+\t    sub_820E13F8(sound, base);
+\t    sound.r4.u64 = 0x56F4894Eu;
+\t    sound.r5.u64 = ctx.r31.u32 + 40;
+\t    sound.r6.u64 = ctx.r31.u32 + 2008;
+\t    sub_821B20B0(sound, base);
+\t    REXLOG_INFO("CB landing: sound slot {}", REX_LOAD_U32(ctx.r31.u32 + 2008) != 0);
+\t}
+'''
+for fn, anchor, extra in (
+    ('sub_82149268', '\t// stfs f8,1940(r31)\n\ttemp.f32 = float(ctx.f8.f64);\n\tREX_STORE_U32(ctx.r31.u32 + 1940, temp.u32);\n', '\tcb_drive::drive(base, ctx.r31.u32, ctx.r10.u32);\n'),
+    ('sub_8213A9A0','\tben10::slot_freeze::RefreshGoop(base, REX_LOAD_U32(ctx.r31.u32 + 792));\n','\tcb_drive::pin(base, ctx.r31.u32, ctx.r30.u32);\n'),
+    ('sub_8214B488','\tctx.lr = 0x8214BE58;\n\tsub_82149268(ctx, base);\n',cue)):
+    path, marker = unit(fn)
+    text = path.read_text()
+    start = text.index(marker)
+    end = text.index('\n}', start)
+    body = text[start:end]
+    if anchor+extra in body:continue
+    if 'cb_drive::' in body:raise RuntimeError('Unknown CB hook '+fn)
+    body=replace_once(body,anchor,anchor+extra,fn)
+    path.write_text(add_include(text[:start]+body+text[end:],'cb_runtime.h'))
