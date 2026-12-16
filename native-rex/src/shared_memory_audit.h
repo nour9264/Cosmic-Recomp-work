@@ -29,6 +29,8 @@ inline uint64_t ThreadCycles() {
 }
 struct Totals {
   std::filesystem::path output;
+  // Two Windows cycle queries per fetch can dominate the work being measured.
+  bool collect_cycles = false;
   std::array<double, PhaseCount> phase_ms{};
   std::array<double, UploadCount> upload_ms{};
   uint64_t requests=0, ranges=0, requested_bytes=0, scanned_blocks=0;
@@ -37,6 +39,9 @@ struct Totals {
   double request_ms=0;
   Clock::time_point start=Clock::now();
   Totals() {
+    if (const char* flag = std::getenv("BEN10_SHARED_MEMORY_CYCLES")) {
+      collect_cycles = flag[0] == '1' && flag[1] == '\0';
+    }
     if (const char* explicit_path=std::getenv("BEN10_SHARED_MEMORY_AUDIT")) {
       output=explicit_path;
     } else if (const char* phases=std::getenv("BEN10_CPU_DRAW_PHASES")) {
@@ -79,7 +84,12 @@ struct Request {
   Clock::time_point start{}, previous{};
   uint64_t cycles=0;
   explicit Request(size_t count) {
-    if(enabled){start=previous=Clock::now();cycles=ThreadCycles();++totals.requests;totals.ranges+=count;}
+    if (enabled) {
+      if (totals.collect_cycles) cycles = ThreadCycles();
+      start = previous = Clock::now();
+      ++totals.requests;
+      totals.ranges += count;
+    }
   }
   void Mark(Phase next) {
     if(!enabled)return;
@@ -89,7 +99,7 @@ struct Request {
   }
   ~Request() {
     if(!enabled)return;
-    Mark(phase);const auto after=ThreadCycles();
+    Mark(phase);const auto after=cycles ? ThreadCycles() : 0;
     if(cycles && after>=cycles){totals.thread_cycles+=after-cycles;++totals.cycle_samples;}
     totals.request_ms+=std::chrono::duration<double,std::milli>(previous-start).count();
     if(!succeeded)++totals.failed;
